@@ -1,0 +1,160 @@
+---
+title: "Create_Data"
+output: pdf_document
+date: "2025-11-03"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+Most of our data can be found from yahoo finance. To do this we will use the quantmod package
+```{r}
+library(quantmod)
+library(tidyverse)
+CLF<- quantmod::getSymbols("CL=F", src ="yahoo", from ="2021-01-01", to = "2025-11-01", auto.assign = FALSE )
+quantmod::getSymbols("SPY", src ="yahoo", from ="2021-01-01", to = "2025-11-01" )
+quantmod::getSymbols("GLD", src ="yahoo", from ="2021-01-01", to = "2025-11-01" )
+quantmod::getSymbols("ITA", src ="yahoo", from ="2021-01-01", to = "2025-11-01" )
+ZWF <- quantmod::getSymbols("ZW=F", src ="yahoo", from ="2021-01-01", "2025-11-01", auto.assign = FALSE )
+
+quantmod::getSymbols("^TNX", src ="yahoo", from ="2021-01-01", to = "2025-11-01" )
+quantmod::getSymbols("USD", src ="yahoo", from ="2021-01-01", to = "2025-11-01" )
+quantmod::getSymbols("^VIX", src ="yahoo", from ="2021-01-01", to = "2025-11-01" )
+quantmod::getSymbols("^VXN", src ="yahoo", from ="2021-01-01", to = "2025-11-01" )
+quantmod::getSymbols("^GSPE", srt ="yahoo",from ="2021-01-01", to = "2025-11-01")
+
+
+Iron_data <- read_csv("C:\\Users\\bluee\\Downloads\\Iron ore fines 62% Fe CFR Futures Historical Data (2).csv")
+Iron_data <- xts(Iron_data$Price, order.by = as.Date(Iron_data$Date,format ="%Y-%m,%d"))
+colnames(Iron_data) <- "Iron"
+quantmod::getSymbols("XLK", srt ="yahoo",from ="2021-01-01", to = "2025-11-01")
+
+
+```
+
+Combine data into one XTS
+
+```{r}
+Comb_data <- merge(CLF$`CL=F.Close`, GLD$GLD.Close, ZWF$`ZW=F.Close`, ITA$ITA.Close, SPY$SPY.Close, TNX$TNX.Close, USD$USD.Close, VIX$VIX.Close, VXN$VXN.Close, ZWF$`ZW=F.Close`,GSPE$GSPE.Close, Iron_data$Iron, XLK$XLK.Close)
+Comb_data_clean  <- na.omit(Comb_data)
+
+Comb_returns <- dailyReturn(Comb_data_clean)
+colnames(Comb_returns) <- ""
+
+```
+
+First Check for unit roots using Augmented Dickey Fuller test
+
+
+
+Create daily returns 
+
+```{r}
+Comb_returns <- merge(dailyReturn(Comb_data_clean$CL.F.Close), dailyReturn(Comb_data_clean$GLD.Close),  
+dailyReturn(Comb_data_clean$ITA.Close, type ="log"),
+dailyReturn(Comb_data_clean$SPY.Close, type="log"),
+dailyReturn(Comb_data_clean$TNX.Close, type ="log"),
+dailyReturn(Comb_data_clean$USD.Close,type="log"),
+dailyReturn(Comb_data_clean$VIX.Close, type="log"),
+dailyReturn(Comb_data_clean$VXN.Close, type="log"),
+dailyReturn(Comb_data_clean$ZW.F.Close, type = "log"),
+dailyReturn(Comb_data_clean$GSPE.Close, type="log"),
+dailyReturn(Comb_data_clean$Iron),
+dailyReturn(Comb_data_clean$XLK.Close))
+
+colnames(Comb_returns) <- c("Oil","Gold",  "ITA", "SPY", "TNX", "USD", "VIX", "VXN", "Wheat","GSPE", "Iron","XLK")
+
+
+```
+```{r}
+
+
+```
+
+```{r}
+library(tseries)
+Oil_adf<- adf.test(Comb_returns$Oil)
+GLD_adf<-adf.test(Comb_returns$Gold)
+Iron_adf<-adf.test(Comb_returns$Iron)
+ITA_adf<-adf.test(Comb_returns$ITA)
+ZWF_adf<-adf.test(Comb_returns$Wheat)
+GSPE_adf<-adf.test(Comb_returns$GSPE)
+XLK_adf<-adf.test(Comb_returns$XLK)
+
+summary(Oil_adf)
+summary(GLD_adf)
+summary(Iron_adf)
+summary(ITA_adf)
+summary(ZWF_adf)
+summary(GSPE_adf)
+summary(XLK_adf)
+ADF_assets <- c("Oil","GLD","Iron", "ITA", "ZWF","GSPE","XLK" )
+ADF_T_Val <- c(Oil_adf$statistic,GLD_adf$statistic,Iron_adf$statistic,ITA_adf$statistic,ZWF_adf$statistic,GSPE_adf$statistic,XLK_adf$statistic)
+ADF_P_VAL <- c(Oil_adf$p.value,GLD_adf$p.value,Iron_adf$p.value,ITA_adf$p.value,ZWF_adf$p.value,GSPE_adf$p.value,XLK_adf$p.value)
+ADF_results <- data.frame(Asset = ADF_assets, TStat = ADF_T_Val, PValue = ADF_P_VAL  )
+# Use piping to manipulate the data
+ADF_transpose_tidy <- ADF_results %>%
+  # 1. Set the Asset column as the row names
+  column_to_rownames(var = "Asset") %>%
+  # 2. Transpose the resulting structure
+  t() %>%
+  # 3. Convert the matrix output of t() back into a tibble/dataframe
+  as_tibble(rownames = "Metric")
+
+# Print the result
+print(ADF_transpose_tidy)
+library(xtable)
+adf_table <-xtable(ADF_transpose_tidy, caption ="ADF test results")
+print(adf_table)
+```
+
+```{r}
+
+Comb_returns$Invasion <- ifelse(index(Comb_returns) >= as.Date("2022-02-24") & index(Comb_returns) <= as.Date("2022-03-24"), 1, 0 )
+Comb_returns$Senate <- ifelse(index(Comb_returns) >= as.Date("2022-05-19") & index(Comb_returns) <= as.Date("2022-06-19"), 1, 0 )
+Comb_returns$Congress <- ifelse(index(Comb_returns) >= as.Date("2022-09-30") & index(Comb_returns) <= as.Date("2022-10-30"), 1, 0 )
+Comb_returns$YearEnd <- ifelse(index(Comb_returns) >= as.Date("2022-12-23") & index(Comb_returns) <= as.Date("2023-01-23"), 1, 0 )
+Comb_returns$Pentagon <- ifelse(index(Comb_returns) >= as.Date("2023-04-04") & index(Comb_returns) <= as.Date("2023-05-04"), 1, 0 )
+Comb_returns$US <- ifelse(index(Comb_returns) >= as.Date("2023-08-07") & index(Comb_returns) <= as.Date("2023-09-07"), 1, 0 )
+Comb_returns$Congress2 <- ifelse(index(Comb_returns) >= as.Date("2024-04-22") & index(Comb_returns) <= as.Date("2024-05-22"), 1, 0 )
+
+Comb_returns$Biden <- ifelse(index(Comb_returns) >= as.Date("2024-09-26") & index(Comb_returns) <= as.Date("2024-10-26"), 1, 0 )
+Comb_returns$WhiteHouse <- ifelse(index(Comb_returns) >= as.Date("2024-12-30") & index(Comb_returns) <= as.Date("2025-01-30"), 1, 0 )
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# Initialize the column to 0
+Comb_returns$War_spend <- 0
+
+# Add spending amounts for each period
+Comb_returns$War_spend[index(Comb_returns) == as.Date("2022-02-24")] <- 0
+Comb_returns$War_spend[index(Comb_returns) == as.Date("2022-05-19") ] <- 40000000000
+Comb_returns$War_spend[index(Comb_returns) == as.Date("2022-09-30")  ] <- 12300000000
+Comb_returns$War_spend[index(Comb_returns) == as.Date("2022-12-23")  ] <- 45000000000
+Comb_returns$War_spend[index(Comb_returns) == as.Date("2023-04-04")  ] <- 26000000000
+Comb_returns$War_spend[index(Comb_returns) == as.Date("2023-08-07") ] <- 39000000000
+Comb_returns$War_spend[index(Comb_returns) == as.Date("2024-04-22") ] <- 60840000000
+Comb_returns$War_spend[index(Comb_returns) == as.Date("2024-09-26") ] <- 8000000000
+Comb_returns$War_spend[index(Comb_returns) == as.Date("2024-12-30") ] <- 5900000000
+
+```

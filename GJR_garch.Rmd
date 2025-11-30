@@ -1,0 +1,146 @@
+---
+title: "GJR-GARCH"
+author: "Ethan Wright"
+date: "2025-11-27"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+```{r}
+library(rugarch)
+library(tidyverse)
+
+
+
+# 1) Build an event-day dummy aligned to trading days
+ret <- ret %>%
+  mutate(D_event = as.integer(
+    sapply(Index, function(x) any(abs(x - event_dates) <= 1))
+  ))
+
+# 2) Helper to safely fit GJR-GARCH with variance exogenous regressor (event dummy)
+fit_gjr_with_event <- function(y, mret, d_event) {
+  # All inputs must be numeric vectors of equal length with no NAs
+  stopifnot(length(y) == length(mret), length(y) == length(d_event))
+  spec <- ugarchspec(
+    variance.model = list(
+      model = "gjrGARCH",
+      garchOrder = c(1, 1),
+      external.regressors = matrix(d_event, ncol = 1)
+    ),
+    mean.model = list(
+      armaOrder = c(0, 0),        # keep mean simple; include market as xreg
+      include.mean = TRUE,
+      external.regressors = matrix(mret, ncol = 1)
+    ),
+    distribution.model = "std"    # Student-t for fat tails
+  )
+  ugarchfit(spec = spec, data = y, solver = "nloptr")
+}
+
+# 3) Loop over assets, fit model, extract stats
+gjr_rows <- list()
+
+for (a in assets) {
+  # Align and drop NAs per-asset to avoid length mismatches
+  dat <- ret %>%
+    select(Index, all_of(a), all_of(market_col), D_event) %>%
+    tidyr::drop_na()
+  
+  # Skip if insufficient data
+  if (nrow(dat) < 250) {  # arbitrary minimum sample size; adjust if needed
+    gjr_rows[[length(gjr_rows) + 1]] <- tibble::tibble(
+      asset = a,
+      n_obs = nrow(dat),
+      coef_delta_event = NA_real_,
+      t_delta_event = NA_real_,
+      p_delta_event = NA_real_,
+      omega = NA_real_, alpha1 = NA_real_, gamma1 = NA_real_, beta1 = NA_real_,
+      note = "too few obs after NA drop"
+    )
+    next
+  }
+  
+  # Fit model
+  fit <- tryCatch(
+    fit_gjr_with_event(
+      y = dat[[a]],
+      mret = dat[[market_col]],
+      d_event = dat[["D_event"]]
+    ),
+    error = function(e) e
+  )
+  
+  if (inherits(fit, "error")) {
+    gjr_rows[[length(gjr_rows) + 1]] <- tibble::tibble(
+      asset = a,
+      n_obs = nrow(dat),
+      coef_delta_event = NA_real_,
+      t_delta_event = NA_real_,
+      p_delta_event = NA_real_,
+      omega = NA_real_, alpha1 = NA_real_, gamma1 = NA_real_, beta1 = NA_real_,
+      note = paste("fit error:", fit$message)
+    )
+    next
+  }
+  
+  coefs <- coef(fit)
+  tvals <- fit@fit$tval
+  
+
+  delta <- unname(coefs[["vxreg1"]])
+  tdel  <- unname(tvals[["vxreg1"]])
+  pdel  <- if (!is.na(tdel)) 2 * pnorm(abs(tdel), lower.tail = FALSE) else NA_real_
+  
+  gjr_rows[[length(gjr_rows) + 1]] <- tibble::tibble(
+    asset = a,
+    n_obs = nrow(dat),
+    coef_delta_event = delta,
+    t_delta_event = tdel,
+    p_delta_event = pdel,
+    omega = unname(coefs[["omega"]]),
+    alpha1 = unname(coefs[["alpha1"]]),
+    gamma1 = unname(coefs[["gamma1"]]),
+    beta1 = unname(coefs[["beta1"]]),
+    note = NA_character_
+  )
+}
+
+gjr_results <- dplyr::bind_rows(gjr_rows) %>%
+  arrange(p_delta_event)
+
+cat("\n=== GJR-GARCH variance-dummy results (event-day volatility effect) ===\n")
+print(gjr_results)
+```
+
+
+```{r}
+library(xtable)
+gjr_df <- as.data.frame(gjr_results)
+digit_vec <- c(
+  0,  # rownames
+  0,  # asset (character, ignored anyway)
+  0,  # n_obs
+  7,  # coef_delta_event
+  3,  # t_delta_event
+  4,  # p_delta_event
+  7,  # omega
+  4,  # alpha1
+  4,  # gamma1
+  4,  # beta1
+  0   # note (character)
+)
+
+
+print(
+  xtable(gjr_df),
+  digits = digit_vec,
+  include.rownames = FALSE,
+  comment = FALSE
+)
+
+write_csv(gjr_df, file = "GJR_results.csv")
+
+```

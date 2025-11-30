@@ -1,0 +1,177 @@
+---
+title: "Connor_AR"
+output: pdf_document
+date: "2025-11-11"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+library(readr)
+library(dplyr)
+library(tseries)
+library(lubridate)
+library(zoo)
+library(quantmod)
+library(fredr)
+library(ggplot2)
+library(tidyr)
+library(readxl)
+library(xts)
+df   <- read_csv("C:\\Users\\bluee\\Downloads\\Comb_data_clean.csv")
+assets     <- c("ITA.Close", "GLD.Close", "CL.F.Close", "Iron_data", "ZW.F.Close","GSPE.Close", "XLK.Close")
+market_col <- "SPY.Close"
+event_dates <- as.Date(c(
+  "2022-02-24","2022-05-19","2022-09-30","2022-12-23",
+  "2023-04-04","2023-08-07","2024-04-22","2024-09-26","2024-12-30"
+))
+
+
+returns <- df %>% 
+  select(all_of(assets)) %>% 
+  mutate(across(everything(), ~ log(.))) %>% 
+  mutate(across(everything(), ~ . - lag(.))) %>% 
+  na.omit()
+
+for (c in assets) {
+  cat("n---", c, "---\n")
+  test <- adf.test(returns[[c]], alternative = "stationary")
+  print(test)
+}
+
+df$Index <- as.Date(df$Index)
+
+ret <- df %>%
+  arrange(Index) %>%
+  mutate(across(all_of(c(assets, market_col)), ~ log(.) - lag(log(.)))) %>%
+  tidyr::drop_na()
+
+event_study <- function(data, assets, market, event_dates) {
+  out <- list()
+  
+  for (ed in event_dates) {
+    
+    # define windows
+    est_start  <- ed - 34
+    est_end    <- ed - 11
+    event_start <- ed - 10
+    event_end   <- ed + 10
+    
+    # slice windows
+    est_data <- data %>% filter(Index >= est_start & Index <= est_end)
+    
+    event_data <- data %>%
+      filter(Index >= event_start & Index <= event_end) %>%
+      arrange(Index)
+    
+    # loop over assets
+    for (a in assets) {
+      
+      fit <- lm(data = est_data, formula = as.formula(paste0("`", a, "` ~ `", market, "`")))
+      
+      df_evt <- event_data %>%
+        mutate(
+          pred = predict(fit, newdata = event_data),
+          AR   = .data[[a]] - pred,
+          t    = as.integer(Index - ed), # event time
+          CAR  = cumsum(AR),
+          asset = a,
+          event_date = ed,
+          alpha = coef(fit)[1],
+          beta  = coef(fit)[2]
+        )
+      
+      out[[length(out)+1]] <- df_evt
+    }
+  }
+  
+  bind_rows(out)
+}
+
+# RUN
+results <- event_study(ret, assets, market_col, event_dates)
+
+t_test_all_events <- results %>%
+  group_by(asset) %>%
+  summarise(
+    mean_AR = mean(AR, na.rm = TRUE),
+    sd_AR   = sd(AR, na.rm = TRUE),
+    n       = n(),
+    t_stat  = mean_AR / (sd_AR / sqrt(n)),
+    p_value = 2 * pt(-abs(t_stat), df = n - 1)
+  )
+
+print(t_test_all_events)
+
+t_test_all_CAR <- results %>%
+  group_by(asset, event_date) %>%
+  filter(t == max(t)) %>%
+  summarise(CAR_end = CAR[1]) %>%
+  group_by(asset) %>%
+  summarise(
+    mean_CAR = mean(CAR_end, na.rm = TRUE),
+    sd_CAR   = sd(CAR_end, na.rm = TRUE),
+    n        = n(),
+    t_stat   = mean_CAR / (sd_CAR / sqrt(n)),
+    p_value  = 2 * pt(-abs(t_stat), df = n - 1)
+  )
+
+print(t_test_all_CAR)
+
+write.csv(results, "C:/Users/bluee/downloads/event_AR_CAR__market_results.csv", row.names = FALSE)
+
+
+
+
+```
+```{r}
+AR_df  <- data.frame(t_test_all_events)
+
+CAR_df <- data.frame(t_test_all_CAR)
+
+
+n <- AR_df$asset
+
+# transpose all but the first column (name)
+AR_df <- as.data.frame(t(AR_df[,-1]))
+colnames(AR_df) <- n
+AR_df$myfactor <- factor(row.names(AR_df))
+
+str(AR_df)
+
+library(xtable)
+ AR_table <- xtable(AR_df, caption = "T-tests of abnormal returns")
+ print(AR_table, type = "latex", 
+          align = c("l", "l", "l", "r") # Alignment for each column
+  )
+ 
+ 
+ n <- CAR_df$asset
+
+# transpose all but the first column (name)
+CAR_df <- as.data.frame(t(CAR_df[,-1]))
+colnames(CAR_df) <- n
+CAR_df$myfactor <- factor(row.names(CAR_df))
+
+str(CAR_df)
+
+CAR_table <- xtable(CAR_df, caption = "T-tests of abnormal returns")
+ print(CAR_table, type = "latex", 
+          align = c("l", "l", "l", "r") # Alignment for each column
+  )
+```
+
+
+```{r}
+#plotting CAR/AR for significant results from regression.
+
+event_dates <- as.Date(c(
+  "2022-02-24","2022-05-19","2022-09-30","2022-12-23",
+  "2023-04-04","2023-08-07","2024-04-22","2024-09-26","2024-12-30"
+))
+
+
+
+```

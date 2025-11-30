@@ -1,0 +1,279 @@
+---
+title: "Plottin ARCAR"
+author: "Ethan Wright"
+date: "2025-11-28"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+library(quantmod)
+event_dates <- as.Date(c(
+  "2022-02-24","2022-05-19","2022-09-30","2022-12-23",
+  "2023-04-04","2023-08-07","2024-04-22","2024-09-26","2024-12-30"
+))
+ITA_dates <- as.Date(c("2022-02-24","2022-09-30"))
+GSPE_dates <- as.Date(c("2022-09-30"))
+XLK_dates <- as.Date(c("2023-04-04"))
+GLD_dates <-as.Date( c("2024-04-22"))
+ZWF_dates <- as.Date(c("2022-02-24","2022-05-19"))
+Iron_dates <- as.Date(c("2024-09-26","2024-12-30"))
+
+event_dict <-c("2022-02-24" = "Invasion",
+               "2022-05-19" = "Senate",
+               "2022-09-30" = "Congress",
+               "2022-12-23" = "YearEnd",
+               
+                "2023-04-04" = "Pentagon",
+               "2023-08-07" = "US",
+               "2024-04-22" = "Congress2",
+               "2024-09-26" = "Biden",
+               "2024-12-30" = "WhiteHouse"
+               
+               
+              
+               
+               
+               
+               
+               )
+Invasion_date <- as.Date("2022-02-24")
+
+window_days <-10
+for (event_date in ITA_dates) {
+    event_name <- event_dict[[format(as.Date(event_date),"%Y-%m-%d")]]
+    # 1. Define the plot window string for the current date
+    date_window <- paste0(as.Date(event_date) - window_days, "/", as.Date(event_date) + window_days)
+    
+    # 2. Extract the chart data (Abnormal Returns) and define the chart's index basis
+    chart_data <- all_xts$AR_ITA.Close[date_window]
+    
+    # 3. Find the integer index of the current date within the 'chart_data' subset
+    # This is the x-coordinate for abline
+    event_index <- which(index(chart_data) == as.Date(event_date))
+    
+    # --- Check for successful index calculation ---
+    if (length(event_index) == 0) {
+        cat("Warning: Event date", format(event_date), "not found in the data, skipping plot.\n")
+        next
+    }
+    # Create a theme
+    myTheme <- chart_theme()
+
+    # Set the line color
+    myTheme$col$line.col <- "blue"
+    # 4. Start a new plot for the current date
+    ARCAR_plot <- chart_Series(chart_data, theme=myTheme,
+                 name = paste0("ITA Abnormal Returns (blue) vs. CAR (red) ", event_name))
+                
+    
+    # 5. Overlay CAR
+    ARCAR_plot <- add_TA(all_xts$CAR_ITA.Close[date_window],
+           on = 1, col = "red", lwd = 2)
+    
+    # 6. Crucial Step: Force the plot to render
+    # This ensures abline works correctly on the initialized graphics device
+    print(ARCAR_plot) # A robust quantmod equivalent of print/plot
+    
+    # 7. Add the vertical line using the calculated index
+    abline(v = event_index, col = "black", lty = 2, lwd = 2)
+}
+
+for (event_date in GSPE_dates) {
+    
+    # 1. Define the plot window string for the current date
+    date_window <- paste0(as.Date(event_date) - window_days, "/", as.Date(event_date) + window_days)
+    
+    # 2. Extract the chart data (Abnormal Returns) and define the chart's index basis
+    chart_data <- all_xts$AR_ITA.Close[date_window]
+    
+    # 3. Find the integer index of the current date within the 'chart_data' subset
+    # This is the x-coordinate for abline
+    event_index <- which(index(chart_data) == as.Date(event_date))
+    
+    # --- Check for successful index calculation ---
+    if (length(event_index) == 0) {
+        cat("Warning: Event date", format(event_date), "not found in the data, skipping plot.\n")
+        next
+    }
+    # Create a theme
+    myTheme <- chart_theme()
+
+    # Set the line color
+    myTheme$col$line.col <- "blue"
+    # 4. Start a new plot for the current date
+    ARCAR_plot <- chart_Series(chart_data,theme=myTheme,
+                 name = paste0("GSPE Abnormal Returns (Blue) vs. CAR (Red) ", event_name))
+    
+    # 5. Overlay CAR
+    ARCAR_plot <- add_TA(all_xts$CAR_GSPE.Close[date_window],
+           on = 1, col = "red", lwd = 2)
+    
+    # 6. Crucial Step: Force the plot to render
+    # This ensures abline works correctly on the initialized graphics device
+    print(ARCAR_plot) # A robust quantmod equivalent of print/plot
+    
+    # 7. Add the vertical line using the calculated index
+    abline(v = event_index, col = "black", lty = 2, lwd = 2)
+}
+
+
+
+for (event_date in XLK_dates) {
+    
+    # 1. Define the plot window string for the current date
+    date_window <- paste0(as.Date(event_date) - window_days, "/", as.Date(event_date) + window_days)
+    
+    # 2. Extract the chart data (Abnormal Returns) and define the chart's index basis
+    chart_data <- all_xts$AR_ITA.Close[date_window]
+    
+    # 3. Find the integer index of the current date within the 'chart_data' subset
+    # This is the x-coordinate for abline
+    event_index <- which(index(chart_data) == as.Date(event_date))
+    
+    # --- Check for successful index calculation ---
+    if (length(event_index) == 0) {
+        cat("Warning: Event date", format(event_date), "not found in the data, skipping plot.\n")
+        next
+    }
+    # Create a theme
+    myTheme <- chart_theme()
+
+    # Set the line color
+    myTheme$col$line.col <- "blue"
+    # 4. Start a new plot for the current date
+    ARCAR_plot <- chart_Series(chart_data,theme=myTheme,
+                name = paste0("XLK Abnormal Returns (Blue) vs. CAR (Red)", event_name))
+    
+    # 5. Overlay CAR
+    ARCAR_plot <- add_TA(all_xts$CAR_ITA.Close[date_window],
+           on = 1, col = "red", lwd = 2)
+    
+    # 6. Crucial Step: Force the plot to render
+    # This ensures abline works correctly on the initialized graphics device
+    print(ARCAR_plot) # A robust quantmod equivalent of print/plot
+    
+    # 7. Add the vertical line using the calculated index
+    abline(v = event_index, col = "black", lty = 2, lwd = 2)
+}
+
+
+for (event_date in GLD_dates) {
+    
+    # 1. Define the plot window string for the current date
+    date_window <- paste0(as.Date(event_date) - window_days, "/", as.Date(event_date) + window_days)
+    
+    # 2. Extract the chart data (Abnormal Returns) and define the chart's index basis
+    chart_data <- all_xts$AR_ITA.Close[date_window]
+    
+    # 3. Find the integer index of the current date within the 'chart_data' subset
+    # This is the x-coordinate for abline
+    event_index <- which(index(chart_data) == as.Date(event_date))
+    
+    # --- Check for successful index calculation ---
+    if (length(event_index) == 0) {
+        cat("Warning: Event date", format(event_date), "not found in the data, skipping plot.\n")
+        next
+    }
+    # Create a theme
+    myTheme <- chart_theme()
+
+    # Set the line color
+    myTheme$col$line.col <- "blue"
+    # 4. Start a new plot for the current date
+    ARCAR_plot <- chart_Series(chart_data,theme=myTheme,
+                 name = paste0("GLD Abnormal Returns (Blue) vs. CAR (Red)", event_name))
+    
+    # 5. Overlay CAR
+    ARCAR_plot <- add_TA(all_xts$CAR_ITA.Close[date_window],
+           on = 1, col = "red", lwd = 2)
+    
+    # 6. Crucial Step: Force the plot to render
+    # This ensures abline works correctly on the initialized graphics device
+    print(ARCAR_plot) # A robust quantmod equivalent of print/plot
+    
+    # 7. Add the vertical line using the calculated index
+    abline(v = event_index, col = "black", lty = 2, lwd = 2)
+}
+
+
+for (event_date in ZWF_dates) {
+    
+    # 1. Define the plot window string for the current date
+    date_window <- paste0(as.Date(event_date) - window_days, "/", as.Date(event_date) + window_days)
+    
+    # 2. Extract the chart data (Abnormal Returns) and define the chart's index basis
+    chart_data <- all_xts$AR_ITA.Close[date_window]
+    
+    # 3. Find the integer index of the current date within the 'chart_data' subset
+    # This is the x-coordinate for abline
+    event_index <- which(index(chart_data) == as.Date(event_date))
+    
+    # --- Check for successful index calculation ---
+    if (length(event_index) == 0) {
+        cat("Warning: Event date", format(event_date), "not found in the data, skipping plot.\n")
+        next
+    }
+    # Create a theme
+    myTheme <- chart_theme()
+
+    # Set the line color
+    myTheme$col$line.col <- "blue"
+    # 4. Start a new plot for the current date
+    ARCAR_plot <- chart_Series(chart_data,theme=myTheme,
+                 name = paste0("ZWF Abnormal Returns (Blue) vs. CAR (Red)", event_name))
+    
+    # 5. Overlay CAR
+    ARCAR_plot <- add_TA(all_xts$CAR_ITA.Close[date_window],
+           on = 1, col = "red", lwd = 2)
+    
+    # 6. Crucial Step: Force the plot to render
+    # This ensures abline works correctly on the initialized graphics device
+    print(ARCAR_plot) # A robust quantmod equivalent of print/plot
+    
+    # 7. Add the vertical line using the calculated index
+    abline(v = event_index, col = "black", lty = 2, lwd = 2)
+}
+
+for (event_date in Iron_dates) {
+    
+    # 1. Define the plot window string for the current date
+    date_window <- paste0(as.Date(event_date) - window_days, "/", as.Date(event_date) + window_days)
+    
+    # 2. Extract the chart data (Abnormal Returns) and define the chart's index basis
+    chart_data <- all_xts$AR_ITA.Close[date_window]
+    
+    # 3. Find the integer index of the current date within the 'chart_data' subset
+    # This is the x-coordinate for abline
+    event_index <- which(index(chart_data) == as.Date(event_date))
+    
+    # --- Check for successful index calculation ---
+    if (length(event_index) == 0) {
+        cat("Warning: Event date", format(event_date), "not found in the data, skipping plot.\n")
+        next
+    }
+    # Create a theme
+    myTheme <- chart_theme()
+
+    # Set the line color
+    myTheme$col$line.col <- "blue"
+    # 4. Start a new plot for the current date
+    ARCAR_plot <- chart_Series(chart_data, theme=myTheme,
+                 name = paste0("Iron Abnormal Returns (Blue) vs. CAR (Red) ", event_name))
+    
+    # 5. Overlay CAR
+    ARCAR_plot <- add_TA(all_xts$CAR_ITA.Close[date_window],
+           on = 1, col = "red", lwd = 2)
+    
+    # 6. Crucial Step: Force the plot to render
+    # This ensures abline works correctly on the initialized graphics device
+    print(ARCAR_plot) # A robust quantmod equivalent of print/plot
+    
+    # 7. Add the vertical line using the calculated index
+    abline(v = event_index, col = "black", lty = 2, lwd = 2)
+}
+
+```

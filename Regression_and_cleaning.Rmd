@@ -1,0 +1,187 @@
+---
+title: "abnormal returns regression"
+output: pdf_document
+date: "2025-11-10"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+
+```{r}
+
+library(fredr)
+library(tidyverse)
+library(xts)
+library(zoo)
+
+
+```
+```{r}
+inflation_data <- fredr(
+          series_id = "CPIAUCSL",
+          observation_start = as.Date("2021-01-01"),
+          observation_end = as.Date("2025-10-01")
+        )
+
+interest_rate <- fredr(
+  series_id = "DGS10",
+    observation_start = as.Date("2021-01-02"),
+          observation_end = as.Date("2025-10-01")
+  
+  
+)
+
+gold_vol <- 
+  fredr(
+  series_id = "GVZCLS",
+    observation_start = as.Date("2021-01-01"),
+          observation_end = as.Date("2025-10-01")
+  
+  
+)
+
+
+
+
+
+```
+
+
+```{r}
+#Import data 
+abnormal_returns <- read_csv("C:\\Users\\bluee\\Downloads\\event_AR_CAR__market_results.csv")
+
+library(tidyr)
+library(dplyr)
+drops <- c("CL.F.Close",	"GLD.Close",	"Iron_data",	"ITA.Close",	"SPY.Close",	"TNX.Close",	"USD.Close",	"VIX.Close",	"VXN.Close",	"ZW.F.Close", "GSPE.Close")
+
+abnormal_returns[ , !(names(abnormal_returns) %in% drops)]
+
+abnormal_returns <- abnormal_returns %>%
+  pivot_wider(
+    id_cols = Index,            # keep date as the identifying index
+    names_from = asset,        # make each asset its own set of columns
+    values_from = c(AR, CAR)   # fill those columns with AR and CAR values
+  )
+
+```
+```{r}
+interest_rate$value <- as.numeric(interest_rate$value)
+interest_rate$value <- na.locf(interest_rate$value)
+interest_rate <- xts(interest_rate$value, order.by = interest_rate$date)
+
+gold_vol <-drop_na(gold_vol)
+gold_vol_xts <- xts(gold_vol$value, order.by = gold_vol$date)
+
+
+# Turning monthly inflation data to daily using "temporal disaggregation"
+library(tempdisagg)
+library(tsbox)
+inflation_data <- drop_na(inflation_data)
+inflation_xts <- xts(inflation_data$value, order.by = inflation_data$date)
+inflation_disagg <- td(inflation_xts~1, to="daily", method = "fast", conversion = "average")
+inflation_daily <- predict(inflation_disagg)
+
+```
+
+
+```{r}
+colnames(interest_rate)<- "interest_rate_value"
+colnames(gold_vol_xts) <- "gold_vol_value"
+colnames(inflation_daily) <- "inflation_value"
+
+```
+
+```{r}
+
+
+dates <- abnormal_returns$Index
+ab_returns_xts <- xts(abnormal_returns, order.by = abnormal_returns$Index)
+AR_selection <- Comb_returns[dates]
+AR_selection1 <- Comb_data[dates]
+int_rate_selection <- interest_rate[dates]
+gold_vol_xts <- gold_vol_xts[dates]
+inflation_daily <- inflation_daily[dates]
+
+all_xts <- merge(AR_selection, AR_selection1, ab_returns_xts, int_rate_selection, gold_vol_xts, inflation_daily )
+all_xts <- all_xts[, -which(colnames(all_xts) == "Index")]
+print(sum(is.na(all_xts)))
+
+```
+
+
+```{r}
+war_spend <- log(1+all_xts$War_spend)
+all_xts <- merge(all_xts, war_spend)
+```
+
+```{r}
+all_zoo <- as.zoo(all_xts)
+library(dynlm)
+ARITA <- dynlm(AR_ITA.Close ~ CL.F.Close + VIX.Close + interest_rate_value + 
+      Invasion + Senate + Congress + YearEnd + Pentagon + 
+      US + Congress2 + Biden + WhiteHouse + War_spend.1,
+      data = all_zoo)
+
+summary(ARITA)
+
+
+
+
+```
+
+
+```{r}
+ARGLD <- dynlm(AR_GLD.Close ~ CL.F.Close + VIX.Close + inflation_value+ gold_vol_value+ interest_rate_value + 
+      Invasion + Senate + Congress + YearEnd + Pentagon + 
+      US + Congress2 + Biden + WhiteHouse + War_spend.1,
+      data = all_zoo)
+summary(ARGLD)
+
+```
+```{r}
+ARZWF <- dynlm(AR_ZW.F.Close ~ CL.F.Close + VIX.Close + inflation_value+  interest_rate_value + 
+      Invasion + Senate + Congress + YearEnd + Pentagon + 
+      US + Congress2 + Biden + WhiteHouse + War_spend.1,
+      data = all_zoo)
+summary(ARZWF)
+
+
+```
+```{r}
+ARIron <- dynlm(AR_Iron_data ~ CL.F.Close + VIX.Close + inflation_value+  interest_rate_value + 
+      Invasion + Senate + Congress + YearEnd + Pentagon + 
+      US + Congress2 + Biden + WhiteHouse + War_spend.1,
+      data = all_zoo)
+summary(ARIron)
+
+
+```
+
+```{r}
+ARGSPE <- dynlm(AR_GSPE.Close ~  VIX.Close + inflation_value+ CL.F.Close+  interest_rate_value + 
+      Invasion + Senate + Congress + YearEnd + Pentagon + 
+      US + Congress2 + Biden + WhiteHouse + War_spend.1,
+      data = all_zoo)
+summary(ARGSPE)
+
+
+
+```
+```{r}
+ARXLK <- dynlm(AR_XLK.Close ~  VIX.Close + inflation_value+ CL.F.Close+  interest_rate_value + 
+      Invasion + Senate + Congress + YearEnd + Pentagon + 
+      US + Congress2 + Biden + WhiteHouse + War_spend.1,
+      data = all_zoo)
+summary(ARXLK)
+
+```
+
+```{r}
+texreg::texreg(list("ITA" = ARITA, "GSPE" = ARGSPE, "XLK" = ARXLK , "Gold" = ARGLD, "Wheat" = ARZWF, "Iron" = ARIron ),
+booktabs = TRUE, dcolumn = TRUE, float.pos = "!ht", caption = "Regression results",digits = 4)
+
+
+```
