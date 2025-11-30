@@ -1,0 +1,921 @@
+---
+title: "ALL_Combined"
+author: "Ethan Wright"
+date: "2025-11-30"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+Most of our data can be found from yahoo finance. To do this we will use the quantmod package
+```{r}
+library(quantmod)
+library(tidyverse)
+CLF<- quantmod::getSymbols("CL=F", src ="yahoo", from ="2021-01-01", to = "2025-11-01", auto.assign = FALSE )
+quantmod::getSymbols("SPY", src ="yahoo", from ="2021-01-01", to = "2025-11-01" )
+quantmod::getSymbols("GLD", src ="yahoo", from ="2021-01-01", to = "2025-11-01" )
+quantmod::getSymbols("ITA", src ="yahoo", from ="2021-01-01", to = "2025-11-01" )
+ZWF <- quantmod::getSymbols("ZW=F", src ="yahoo", from ="2021-01-01", "2025-11-01", auto.assign = FALSE )
+
+quantmod::getSymbols("^TNX", src ="yahoo", from ="2021-01-01", to = "2025-11-01" )
+quantmod::getSymbols("USD", src ="yahoo", from ="2021-01-01", to = "2025-11-01" )
+quantmod::getSymbols("^VIX", src ="yahoo", from ="2021-01-01", to = "2025-11-01" )
+quantmod::getSymbols("^VXN", src ="yahoo", from ="2021-01-01", to = "2025-11-01" )
+quantmod::getSymbols("^GSPE", srt ="yahoo",from ="2021-01-01", to = "2025-11-01")
+
+
+Iron_data <- read_csv("C:\\Users\\bluee\\Downloads\\Iron ore fines 62% Fe CFR Futures Historical Data (2).csv")
+Iron_data <- xts(Iron_data$Price, order.by = as.Date(Iron_data$Date,format ="%Y-%m,%d"))
+colnames(Iron_data) <- "Iron"
+quantmod::getSymbols("XLK", srt ="yahoo",from ="2021-01-01", to = "2025-11-01")
+
+
+```
+
+
+
+
+
+
+Combine data into one XTS
+
+```{r}
+Comb_data <- merge(CLF$`CL=F.Close`, GLD$GLD.Close, ZWF$`ZW=F.Close`, ITA$ITA.Close, SPY$SPY.Close, TNX$TNX.Close, USD$USD.Close, VIX$VIX.Close, VXN$VXN.Close, ZWF$`ZW=F.Close`,GSPE$GSPE.Close, Iron_data$Iron, XLK$XLK.Close)
+Comb_data_clean  <- na.omit(Comb_data)
+
+Comb_returns <- dailyReturn(Comb_data_clean)
+colnames(Comb_returns) <- ""
+
+```
+
+First Check for unit roots using Augmented Dickey Fuller test
+
+
+
+Create daily returns 
+
+```{r}
+Comb_returns <- merge(dailyReturn(Comb_data_clean$CL.F.Close), dailyReturn(Comb_data_clean$GLD.Close),  
+dailyReturn(Comb_data_clean$ITA.Close, type ="log"),
+dailyReturn(Comb_data_clean$SPY.Close, type="log"),
+dailyReturn(Comb_data_clean$TNX.Close, type ="log"),
+dailyReturn(Comb_data_clean$USD.Close,type="log"),
+dailyReturn(Comb_data_clean$VIX.Close, type="log"),
+dailyReturn(Comb_data_clean$VXN.Close, type="log"),
+dailyReturn(Comb_data_clean$ZW.F.Close, type = "log"),
+dailyReturn(Comb_data_clean$GSPE.Close, type="log"),
+dailyReturn(Comb_data_clean$Iron),
+dailyReturn(Comb_data_clean$XLK.Close))
+
+colnames(Comb_returns) <- c("Oil","Gold",  "ITA", "SPY", "TNX", "USD", "VIX", "VXN", "Wheat","GSPE", "Iron","XLK")
+
+
+```
+```{r}
+
+
+```
+
+```{r}
+library(tseries)
+Oil_adf<- adf.test(Comb_returns$Oil)
+GLD_adf<-adf.test(Comb_returns$Gold)
+Iron_adf<-adf.test(Comb_returns$Iron)
+
+ITA_adf<-adf.test(Comb_returns$ITA)
+ZWF_adf<-adf.test(Comb_returns$Wheat)
+GSPE_adf<-adf.test(Comb_returns$GSPE)
+XLK_adf<-adf.test(Comb_returns$XLK)
+
+summary(Oil_adf)
+summary(GLD_adf)
+summary(Iron_adf)
+summary(ITA_adf)
+summary(ZWF_adf)
+summary(GSPE_adf)
+summary(XLK_adf)
+ADF_assets <- c("Oil","GLD","Iron", "ITA", "ZWF","GSPE","XLK" )
+ADF_T_Val <- c(Oil_adf$statistic,GLD_adf$statistic,Iron_adf$statistic,ITA_adf$statistic,ZWF_adf$statistic,GSPE_adf$statistic,XLK_adf$statistic)
+ADF_P_VAL <- c(Oil_adf$p.value,GLD_adf$p.value,Iron_adf$p.value,ITA_adf$p.value,ZWF_adf$p.value,GSPE_adf$p.value,XLK_adf$p.value)
+ADF_results <- data.frame(Asset = ADF_assets, TStat = ADF_T_Val, PValue = ADF_P_VAL  )
+# Use piping to manipulate the data
+ADF_transpose_tidy <- ADF_results %>%
+  # 1. Set the Asset column as the row names
+  column_to_rownames(var = "Asset") %>%
+  # 2. Transpose the resulting structure
+  t() %>%
+  # 3. Convert the matrix output of t() back into a tibble/dataframe
+  as_tibble(rownames = "Metric")
+
+# Print the result
+print(ADF_transpose_tidy)
+library(xtable)
+adf_table <-xtable(ADF_transpose_tidy, caption ="ADF test results")
+print(adf_table)
+```
+
+
+```{r}
+
+Comb_returns$Invasion <- ifelse(index(Comb_returns) >= as.Date("2022-02-24") & index(Comb_returns) <= as.Date("2022-03-24"), 1, 0 )
+Comb_returns$Senate <- ifelse(index(Comb_returns) >= as.Date("2022-05-19") & index(Comb_returns) <= as.Date("2022-06-19"), 1, 0 )
+Comb_returns$Congress <- ifelse(index(Comb_returns) >= as.Date("2022-09-30") & index(Comb_returns) <= as.Date("2022-10-30"), 1, 0 )
+Comb_returns$YearEnd <- ifelse(index(Comb_returns) >= as.Date("2022-12-23") & index(Comb_returns) <= as.Date("2023-01-23"), 1, 0 )
+Comb_returns$Pentagon <- ifelse(index(Comb_returns) >= as.Date("2023-04-04") & index(Comb_returns) <= as.Date("2023-05-04"), 1, 0 )
+Comb_returns$US <- ifelse(index(Comb_returns) >= as.Date("2023-08-07") & index(Comb_returns) <= as.Date("2023-09-07"), 1, 0 )
+Comb_returns$Congress2 <- ifelse(index(Comb_returns) >= as.Date("2024-04-22") & index(Comb_returns) <= as.Date("2024-05-22"), 1, 0 )
+
+Comb_returns$Biden <- ifelse(index(Comb_returns) >= as.Date("2024-09-26") & index(Comb_returns) <= as.Date("2024-10-26"), 1, 0 )
+Comb_returns$WhiteHouse <- ifelse(index(Comb_returns) >= as.Date("2024-12-30") & index(Comb_returns) <= as.Date("2025-01-30"), 1, 0 )
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# Initialize the column to 0
+Comb_returns$War_spend <- 0
+
+# Add spending amounts for each period
+Comb_returns$War_spend[index(Comb_returns) == as.Date("2022-02-24")] <- 0
+Comb_returns$War_spend[index(Comb_returns) == as.Date("2022-05-19") ] <- 40000000000
+Comb_returns$War_spend[index(Comb_returns) == as.Date("2022-09-30")  ] <- 12300000000
+Comb_returns$War_spend[index(Comb_returns) == as.Date("2022-12-23")  ] <- 45000000000
+Comb_returns$War_spend[index(Comb_returns) == as.Date("2023-04-04")  ] <- 26000000000
+Comb_returns$War_spend[index(Comb_returns) == as.Date("2023-08-07") ] <- 39000000000
+Comb_returns$War_spend[index(Comb_returns) == as.Date("2024-04-22") ] <- 60840000000
+Comb_returns$War_spend[index(Comb_returns) == as.Date("2024-09-26") ] <- 8000000000
+Comb_returns$War_spend[index(Comb_returns) == as.Date("2024-12-30") ] <- 5900000000
+
+```
+
+
+```{r}
+library(readr)
+library(dplyr)
+library(tseries)
+library(lubridate)
+library(zoo)
+library(quantmod)
+library(fredr)
+library(ggplot2)
+library(tidyr)
+library(readxl)
+library(xts)
+df   <- read_csv("C:\\Users\\bluee\\Downloads\\Comb_data_clean.csv")
+assets     <- c("ITA.Close", "GLD.Close", "CL.F.Close", "Iron_data", "ZW.F.Close","GSPE.Close", "XLK.Close")
+market_col <- "SPY.Close"
+event_dates <- as.Date(c(
+  "2022-02-24","2022-05-19","2022-09-30","2022-12-23",
+  "2023-04-04","2023-08-07","2024-04-22","2024-09-26","2024-12-30"
+))
+
+
+returns <- df %>% 
+  select(all_of(assets)) %>% 
+  mutate(across(everything(), ~ log(.))) %>% 
+  mutate(across(everything(), ~ . - lag(.))) %>% 
+  na.omit()
+
+for (c in assets) {
+  cat("n---", c, "---\n")
+  test <- adf.test(returns[[c]], alternative = "stationary")
+  print(test)
+}
+
+df$Index <- as.Date(df$Index)
+
+ret <- df %>%
+  arrange(Index) %>%
+  mutate(across(all_of(c(assets, market_col)), ~ log(.) - lag(log(.)))) %>%
+  tidyr::drop_na()
+
+event_study <- function(data, assets, market, event_dates) {
+  out <- list()
+  
+  for (ed in event_dates) {
+    
+    # define windows
+    est_start  <- ed - 34
+    est_end    <- ed - 11
+    event_start <- ed - 10
+    event_end   <- ed + 10
+    
+    # slice windows
+    est_data <- data %>% filter(Index >= est_start & Index <= est_end)
+    
+    event_data <- data %>%
+      filter(Index >= event_start & Index <= event_end) %>%
+      arrange(Index)
+    
+    # loop over assets
+    for (a in assets) {
+      
+      fit <- lm(data = est_data, formula = as.formula(paste0("`", a, "` ~ `", market, "`")))
+      
+      df_evt <- event_data %>%
+        mutate(
+          pred = predict(fit, newdata = event_data),
+          AR   = .data[[a]] - pred,
+          t    = as.integer(Index - ed), # event time
+          CAR  = cumsum(AR),
+          asset = a,
+          event_date = ed,
+          alpha = coef(fit)[1],
+          beta  = coef(fit)[2]
+        )
+      
+      out[[length(out)+1]] <- df_evt
+    }
+  }
+  
+  bind_rows(out)
+}
+
+# RUN
+results <- event_study(ret, assets, market_col, event_dates)
+
+t_test_all_events <- results %>%
+  group_by(asset) %>%
+  summarise(
+    mean_AR = mean(AR, na.rm = TRUE),
+    sd_AR   = sd(AR, na.rm = TRUE),
+    n       = n(),
+    t_stat  = mean_AR / (sd_AR / sqrt(n)),
+    p_value = 2 * pt(-abs(t_stat), df = n - 1)
+  )
+
+print(t_test_all_events)
+
+t_test_all_CAR <- results %>%
+  group_by(asset, event_date) %>%
+  filter(t == max(t)) %>%
+  summarise(CAR_end = CAR[1]) %>%
+  group_by(asset) %>%
+  summarise(
+    mean_CAR = mean(CAR_end, na.rm = TRUE),
+    sd_CAR   = sd(CAR_end, na.rm = TRUE),
+    n        = n(),
+    t_stat   = mean_CAR / (sd_CAR / sqrt(n)),
+    p_value  = 2 * pt(-abs(t_stat), df = n - 1)
+  )
+
+print(t_test_all_CAR)
+
+write.csv(results, "C:/Users/bluee/downloads/event_AR_CAR__market_results.csv", row.names = FALSE)
+
+
+
+
+```
+```{r}
+AR_df  <- data.frame(t_test_all_events)
+
+CAR_df <- data.frame(t_test_all_CAR)
+
+
+n <- AR_df$asset
+
+# transpose all but the first column (name)
+AR_df <- as.data.frame(t(AR_df[,-1]))
+colnames(AR_df) <- n
+AR_df$myfactor <- factor(row.names(AR_df))
+
+str(AR_df)
+
+library(xtable)
+ AR_table <- xtable(AR_df, caption = "T-tests of abnormal returns")
+ print(AR_table, type = "latex", 
+          align = c("l", "l", "l", "r") # Alignment for each column
+  )
+ 
+ 
+ n <- CAR_df$asset
+
+# transpose all but the first column (name)
+CAR_df <- as.data.frame(t(CAR_df[,-1]))
+colnames(CAR_df) <- n
+CAR_df$myfactor <- factor(row.names(CAR_df))
+
+str(CAR_df)
+
+CAR_table <- xtable(CAR_df, caption = "T-tests of abnormal returns")
+ print(CAR_table, type = "latex", 
+          align = c("l", "l", "l", "r") # Alignment for each column
+  )
+```
+
+
+```{r}
+#plotting CAR/AR for significant results from regression.
+
+event_dates <- as.Date(c(
+  "2022-02-24","2022-05-19","2022-09-30","2022-12-23",
+  "2023-04-04","2023-08-07","2024-04-22","2024-09-26","2024-12-30"
+))
+
+
+
+```
+
+```{r}
+
+library(fredr)
+library(tidyverse)
+library(xts)
+library(zoo)
+
+
+```
+```{r}
+inflation_data <- fredr(
+          series_id = "CPIAUCSL",
+          observation_start = as.Date("2021-01-01"),
+          observation_end = as.Date("2025-10-01")
+        )
+
+interest_rate <- fredr(
+  series_id = "DGS10",
+    observation_start = as.Date("2021-01-02"),
+          observation_end = as.Date("2025-10-01")
+  
+  
+)
+
+gold_vol <- 
+  fredr(
+  series_id = "GVZCLS",
+    observation_start = as.Date("2021-01-01"),
+          observation_end = as.Date("2025-10-01")
+  
+  
+)
+
+
+
+
+
+```
+
+
+```{r}
+#Import data 
+abnormal_returns <- read_csv("C:\\Users\\bluee\\Downloads\\event_AR_CAR__market_results.csv")
+
+library(tidyr)
+library(dplyr)
+drops <- c("CL.F.Close",	"GLD.Close",	"Iron_data",	"ITA.Close",	"SPY.Close",	"TNX.Close",	"USD.Close",	"VIX.Close",	"VXN.Close",	"ZW.F.Close", "GSPE.Close")
+
+abnormal_returns[ , !(names(abnormal_returns) %in% drops)]
+
+abnormal_returns <- abnormal_returns %>%
+  pivot_wider(
+    id_cols = Index,            # keep date as the identifying index
+    names_from = asset,        # make each asset its own set of columns
+    values_from = c(AR, CAR)   # fill those columns with AR and CAR values
+  )
+
+```
+```{r}
+interest_rate$value <- as.numeric(interest_rate$value)
+interest_rate$value <- na.locf(interest_rate$value)
+interest_rate <- xts(interest_rate$value, order.by = interest_rate$date)
+
+gold_vol <-drop_na(gold_vol)
+gold_vol_xts <- xts(gold_vol$value, order.by = gold_vol$date)
+
+
+# Turning monthly inflation data to daily using "temporal disaggregation"
+library(tempdisagg)
+library(tsbox)
+inflation_data <- drop_na(inflation_data)
+inflation_xts <- xts(inflation_data$value, order.by = inflation_data$date)
+inflation_disagg <- td(inflation_xts~1, to="daily", method = "fast", conversion = "average")
+inflation_daily <- predict(inflation_disagg)
+
+```
+
+
+```{r}
+colnames(interest_rate)<- "interest_rate_value"
+colnames(gold_vol_xts) <- "gold_vol_value"
+colnames(inflation_daily) <- "inflation_value"
+
+```
+
+```{r}
+
+
+dates <- abnormal_returns$Index
+ab_returns_xts <- xts(abnormal_returns, order.by = abnormal_returns$Index)
+AR_selection <- Comb_returns[dates]
+AR_selection1 <- Comb_data[dates]
+int_rate_selection <- interest_rate[dates]
+gold_vol_xts <- gold_vol_xts[dates]
+inflation_daily <- inflation_daily[dates]
+
+all_xts <- merge(AR_selection, AR_selection1, ab_returns_xts, int_rate_selection, gold_vol_xts, inflation_daily )
+all_xts <- all_xts[, -which(colnames(all_xts) == "Index")]
+print(sum(is.na(all_xts)))
+
+```
+
+
+```{r}
+war_spend <- log(1+all_xts$War_spend)
+all_xts <- merge(all_xts, war_spend)
+```
+
+```{r}
+all_zoo <- as.zoo(all_xts)
+library(dynlm)
+ARITA <- dynlm(AR_ITA.Close ~ CL.F.Close + VIX.Close + interest_rate_value + 
+      Invasion + Senate + Congress + YearEnd + Pentagon + 
+      US + Congress2 + Biden + WhiteHouse + War_spend.1,
+      data = all_zoo)
+
+summary(ARITA)
+
+
+
+
+```
+
+
+```{r}
+ARGLD <- dynlm(AR_GLD.Close ~ CL.F.Close + VIX.Close + inflation_value+ gold_vol_value+ interest_rate_value + 
+      Invasion + Senate + Congress + YearEnd + Pentagon + 
+      US + Congress2 + Biden + WhiteHouse + War_spend.1,
+      data = all_zoo)
+summary(ARGLD)
+
+```
+```{r}
+ARZWF <- dynlm(AR_ZW.F.Close ~ CL.F.Close + VIX.Close + inflation_value+  interest_rate_value + 
+      Invasion + Senate + Congress + YearEnd + Pentagon + 
+      US + Congress2 + Biden + WhiteHouse + War_spend.1,
+      data = all_zoo)
+summary(ARZWF)
+
+
+```
+```{r}
+ARIron <- dynlm(AR_Iron_data ~ CL.F.Close + VIX.Close + inflation_value+  interest_rate_value + 
+      Invasion + Senate + Congress + YearEnd + Pentagon + 
+      US + Congress2 + Biden + WhiteHouse + War_spend.1,
+      data = all_zoo)
+summary(ARIron)
+
+
+```
+
+```{r}
+ARGSPE <- dynlm(AR_GSPE.Close ~  VIX.Close + inflation_value+ CL.F.Close+  interest_rate_value + 
+      Invasion + Senate + Congress + YearEnd + Pentagon + 
+      US + Congress2 + Biden + WhiteHouse + War_spend.1,
+      data = all_zoo)
+summary(ARGSPE)
+
+
+
+```
+```{r}
+ARXLK <- dynlm(AR_XLK.Close ~  VIX.Close + inflation_value+ CL.F.Close+  interest_rate_value + 
+      Invasion + Senate + Congress + YearEnd + Pentagon + 
+      US + Congress2 + Biden + WhiteHouse + War_spend.1,
+      data = all_zoo)
+summary(ARXLK)
+
+```
+
+```{r}
+texreg::texreg(list("ITA" = ARITA, "GSPE" = ARGSPE, "XLK" = ARXLK , "Gold" = ARGLD, "Wheat" = ARZWF, "Iron" = ARIron ),
+booktabs = TRUE, dcolumn = TRUE, float.pos = "!ht", caption = "Regression results",digits = 4)
+
+
+```
+
+
+```{r}
+library(rugarch)
+library(tidyverse)
+
+
+
+# 1) Build an event-day dummy aligned to trading days
+ret <- ret %>%
+  mutate(D_event = as.integer(
+    sapply(Index, function(x) any(abs(x - event_dates) <= 1))
+  ))
+
+# 2) Helper to safely fit GJR-GARCH with variance exogenous regressor (event dummy)
+fit_gjr_with_event <- function(y, mret, d_event) {
+  # All inputs must be numeric vectors of equal length with no NAs
+  stopifnot(length(y) == length(mret), length(y) == length(d_event))
+  spec <- ugarchspec(
+    variance.model = list(
+      model = "gjrGARCH",
+      garchOrder = c(1, 1),
+      external.regressors = matrix(d_event, ncol = 1)
+    ),
+    mean.model = list(
+      armaOrder = c(0, 0),        # keep mean simple; include market as xreg
+      include.mean = TRUE,
+      external.regressors = matrix(mret, ncol = 1)
+    ),
+    distribution.model = "std"    # Student-t for fat tails
+  )
+  ugarchfit(spec = spec, data = y, solver = "nloptr")
+}
+
+# 3) Loop over assets, fit model, extract stats
+gjr_rows <- list()
+
+for (a in assets) {
+  # Align and drop NAs per-asset to avoid length mismatches
+  dat <- ret %>%
+    select(Index, all_of(a), all_of(market_col), D_event) %>%
+    tidyr::drop_na()
+  
+  # Skip if insufficient data
+  if (nrow(dat) < 250) {  # arbitrary minimum sample size; adjust if needed
+    gjr_rows[[length(gjr_rows) + 1]] <- tibble::tibble(
+      asset = a,
+      n_obs = nrow(dat),
+      coef_delta_event = NA_real_,
+      t_delta_event = NA_real_,
+      p_delta_event = NA_real_,
+      omega = NA_real_, alpha1 = NA_real_, gamma1 = NA_real_, beta1 = NA_real_,
+      note = "too few obs after NA drop"
+    )
+    next
+  }
+  
+  # Fit model
+  fit <- tryCatch(
+    fit_gjr_with_event(
+      y = dat[[a]],
+      mret = dat[[market_col]],
+      d_event = dat[["D_event"]]
+    ),
+    error = function(e) e
+  )
+  
+  if (inherits(fit, "error")) {
+    gjr_rows[[length(gjr_rows) + 1]] <- tibble::tibble(
+      asset = a,
+      n_obs = nrow(dat),
+      coef_delta_event = NA_real_,
+      t_delta_event = NA_real_,
+      p_delta_event = NA_real_,
+      omega = NA_real_, alpha1 = NA_real_, gamma1 = NA_real_, beta1 = NA_real_,
+      note = paste("fit error:", fit$message)
+    )
+    next
+  }
+  
+  coefs <- coef(fit)
+  tvals <- fit@fit$tval
+  
+
+  delta <- unname(coefs[["vxreg1"]])
+  tdel  <- unname(tvals[["vxreg1"]])
+  pdel  <- if (!is.na(tdel)) 2 * pnorm(abs(tdel), lower.tail = FALSE) else NA_real_
+  
+  gjr_rows[[length(gjr_rows) + 1]] <- tibble::tibble(
+    asset = a,
+    n_obs = nrow(dat),
+    coef_delta_event = delta,
+    t_delta_event = tdel,
+    p_delta_event = pdel,
+    omega = unname(coefs[["omega"]]),
+    alpha1 = unname(coefs[["alpha1"]]),
+    gamma1 = unname(coefs[["gamma1"]]),
+    beta1 = unname(coefs[["beta1"]]),
+    note = NA_character_
+  )
+}
+
+gjr_results <- dplyr::bind_rows(gjr_rows) %>%
+  arrange(p_delta_event)
+
+cat("\n=== GJR-GARCH variance-dummy results (event-day volatility effect) ===\n")
+print(gjr_results)
+```
+
+
+```{r}
+library(xtable)
+gjr_df <- as.data.frame(gjr_results)
+digit_vec <- c(
+  0,  # rownames
+  0,  # asset (character, ignored anyway)
+  0,  # n_obs
+  7,  # coef_delta_event
+  3,  # t_delta_event
+  4,  # p_delta_event
+  7,  # omega
+  4,  # alpha1
+  4,  # gamma1
+  4,  # beta1
+  0   # note (character)
+)
+
+
+print(
+  xtable(gjr_df),
+  digits = digit_vec,
+  include.rownames = FALSE,
+  comment = FALSE
+)
+
+write_csv(gjr_df, file = "GJR_results.csv")
+
+```
+
+```{r}
+library(quantmod)
+event_dates <- as.Date(c(
+  "2022-02-24","2022-05-19","2022-09-30","2022-12-23",
+  "2023-04-04","2023-08-07","2024-04-22","2024-09-26","2024-12-30"
+))
+ITA_dates <- as.Date(c("2022-02-24","2022-09-30"))
+GSPE_dates <- as.Date(c("2022-09-30"))
+XLK_dates <- as.Date(c("2023-04-04"))
+GLD_dates <-as.Date( c("2024-04-22"))
+ZWF_dates <- as.Date(c("2022-02-24","2022-05-19"))
+Iron_dates <- as.Date(c("2024-09-26","2024-12-30"))
+
+event_dict <-c("2022-02-24" = "Invasion",
+               "2022-05-19" = "Senate",
+               "2022-09-30" = "Congress",
+               "2022-12-23" = "YearEnd",
+               
+                "2023-04-04" = "Pentagon",
+               "2023-08-07" = "US",
+               "2024-04-22" = "Congress2",
+               "2024-09-26" = "Biden",
+               "2024-12-30" = "WhiteHouse"
+               
+               
+              
+               
+               
+               
+               
+               )
+Invasion_date <- as.Date("2022-02-24")
+
+window_days <-10
+for (event_date in ITA_dates) {
+    event_name <- event_dict[[format(as.Date(event_date),"%Y-%m-%d")]]
+    # 1. Define the plot window string for the current date
+    date_window <- paste0(as.Date(event_date) - window_days, "/", as.Date(event_date) + window_days)
+    
+    # 2. Extract the chart data (Abnormal Returns) and define the chart's index basis
+    chart_data <- all_xts$AR_ITA.Close[date_window]
+    
+    # 3. Find the integer index of the current date within the 'chart_data' subset
+    # This is the x-coordinate for abline
+    event_index <- which(index(chart_data) == as.Date(event_date))
+    
+    # --- Check for successful index calculation ---
+    if (length(event_index) == 0) {
+        cat("Warning: Event date", format(event_date), "not found in the data, skipping plot.\n")
+        next
+    }
+    # Create a theme
+    myTheme <- chart_theme()
+
+    # Set the line color
+    myTheme$col$line.col <- "blue"
+    # 4. Start a new plot for the current date
+    ARCAR_plot <- chart_Series(chart_data, theme=myTheme,
+                 name = paste0("ITA Abnormal Returns (blue) vs. CAR (red) ", event_name))
+                
+    
+    # 5. Overlay CAR
+    ARCAR_plot <- add_TA(all_xts$CAR_ITA.Close[date_window],
+           on = 1, col = "red", lwd = 2)
+    
+    # 6. Crucial Step: Force the plot to render
+    # This ensures abline works correctly on the initialized graphics device
+    print(ARCAR_plot) # A robust quantmod equivalent of print/plot
+    
+    # 7. Add the vertical line using the calculated index
+    abline(v = event_index, col = "black", lty = 2, lwd = 2)
+}
+
+for (event_date in GSPE_dates) {
+    
+    # 1. Define the plot window string for the current date
+    date_window <- paste0(as.Date(event_date) - window_days, "/", as.Date(event_date) + window_days)
+    
+    # 2. Extract the chart data (Abnormal Returns) and define the chart's index basis
+    chart_data <- all_xts$AR_ITA.Close[date_window]
+    
+    # 3. Find the integer index of the current date within the 'chart_data' subset
+    # This is the x-coordinate for abline
+    event_index <- which(index(chart_data) == as.Date(event_date))
+    
+    # --- Check for successful index calculation ---
+    if (length(event_index) == 0) {
+        cat("Warning: Event date", format(event_date), "not found in the data, skipping plot.\n")
+        next
+    }
+    # Create a theme
+    myTheme <- chart_theme()
+
+    # Set the line color
+    myTheme$col$line.col <- "blue"
+    # 4. Start a new plot for the current date
+    ARCAR_plot <- chart_Series(chart_data,theme=myTheme,
+                 name = paste0("GSPE Abnormal Returns (Blue) vs. CAR (Red) ", event_name))
+    
+    # 5. Overlay CAR
+    ARCAR_plot <- add_TA(all_xts$CAR_GSPE.Close[date_window],
+           on = 1, col = "red", lwd = 2)
+    
+    # 6. Crucial Step: Force the plot to render
+    # This ensures abline works correctly on the initialized graphics device
+    print(ARCAR_plot) # A robust quantmod equivalent of print/plot
+    
+    # 7. Add the vertical line using the calculated index
+    abline(v = event_index, col = "black", lty = 2, lwd = 2)
+}
+
+
+
+for (event_date in XLK_dates) {
+    
+    # 1. Define the plot window string for the current date
+    date_window <- paste0(as.Date(event_date) - window_days, "/", as.Date(event_date) + window_days)
+    
+    # 2. Extract the chart data (Abnormal Returns) and define the chart's index basis
+    chart_data <- all_xts$AR_ITA.Close[date_window]
+    
+    # 3. Find the integer index of the current date within the 'chart_data' subset
+    # This is the x-coordinate for abline
+    event_index <- which(index(chart_data) == as.Date(event_date))
+    
+    # --- Check for successful index calculation ---
+    if (length(event_index) == 0) {
+        cat("Warning: Event date", format(event_date), "not found in the data, skipping plot.\n")
+        next
+    }
+    # Create a theme
+    myTheme <- chart_theme()
+
+    # Set the line color
+    myTheme$col$line.col <- "blue"
+    # 4. Start a new plot for the current date
+    ARCAR_plot <- chart_Series(chart_data,theme=myTheme,
+                name = paste0("XLK Abnormal Returns (Blue) vs. CAR (Red)", event_name))
+    
+    # 5. Overlay CAR
+    ARCAR_plot <- add_TA(all_xts$CAR_ITA.Close[date_window],
+           on = 1, col = "red", lwd = 2)
+    
+    # 6. Crucial Step: Force the plot to render
+    # This ensures abline works correctly on the initialized graphics device
+    print(ARCAR_plot) # A robust quantmod equivalent of print/plot
+    
+    # 7. Add the vertical line using the calculated index
+    abline(v = event_index, col = "black", lty = 2, lwd = 2)
+}
+
+
+for (event_date in GLD_dates) {
+    
+    # 1. Define the plot window string for the current date
+    date_window <- paste0(as.Date(event_date) - window_days, "/", as.Date(event_date) + window_days)
+    
+    # 2. Extract the chart data (Abnormal Returns) and define the chart's index basis
+    chart_data <- all_xts$AR_ITA.Close[date_window]
+    
+    # 3. Find the integer index of the current date within the 'chart_data' subset
+    # This is the x-coordinate for abline
+    event_index <- which(index(chart_data) == as.Date(event_date))
+    
+    # --- Check for successful index calculation ---
+    if (length(event_index) == 0) {
+        cat("Warning: Event date", format(event_date), "not found in the data, skipping plot.\n")
+        next
+    }
+    # Create a theme
+    myTheme <- chart_theme()
+
+    # Set the line color
+    myTheme$col$line.col <- "blue"
+    # 4. Start a new plot for the current date
+    ARCAR_plot <- chart_Series(chart_data,theme=myTheme,
+                 name = paste0("GLD Abnormal Returns (Blue) vs. CAR (Red)", event_name))
+    
+    # 5. Overlay CAR
+    ARCAR_plot <- add_TA(all_xts$CAR_ITA.Close[date_window],
+           on = 1, col = "red", lwd = 2)
+    
+    # 6. Crucial Step: Force the plot to render
+    # This ensures abline works correctly on the initialized graphics device
+    print(ARCAR_plot) # A robust quantmod equivalent of print/plot
+    
+    # 7. Add the vertical line using the calculated index
+    abline(v = event_index, col = "black", lty = 2, lwd = 2)
+}
+
+
+for (event_date in ZWF_dates) {
+    
+    # 1. Define the plot window string for the current date
+    date_window <- paste0(as.Date(event_date) - window_days, "/", as.Date(event_date) + window_days)
+    
+    # 2. Extract the chart data (Abnormal Returns) and define the chart's index basis
+    chart_data <- all_xts$AR_ITA.Close[date_window]
+    
+    # 3. Find the integer index of the current date within the 'chart_data' subset
+    # This is the x-coordinate for abline
+    event_index <- which(index(chart_data) == as.Date(event_date))
+    
+    # --- Check for successful index calculation ---
+    if (length(event_index) == 0) {
+        cat("Warning: Event date", format(event_date), "not found in the data, skipping plot.\n")
+        next
+    }
+    # Create a theme
+    myTheme <- chart_theme()
+
+    # Set the line color
+    myTheme$col$line.col <- "blue"
+    # 4. Start a new plot for the current date
+    ARCAR_plot <- chart_Series(chart_data,theme=myTheme,
+                 name = paste0("ZWF Abnormal Returns (Blue) vs. CAR (Red)", event_name))
+    
+    # 5. Overlay CAR
+    ARCAR_plot <- add_TA(all_xts$CAR_ITA.Close[date_window],
+           on = 1, col = "red", lwd = 2)
+    
+    # 6. Crucial Step: Force the plot to render
+    # This ensures abline works correctly on the initialized graphics device
+    print(ARCAR_plot) # A robust quantmod equivalent of print/plot
+    
+    # 7. Add the vertical line using the calculated index
+    abline(v = event_index, col = "black", lty = 2, lwd = 2)
+}
+
+for (event_date in Iron_dates) {
+    
+    # 1. Define the plot window string for the current date
+    date_window <- paste0(as.Date(event_date) - window_days, "/", as.Date(event_date) + window_days)
+    
+    # 2. Extract the chart data (Abnormal Returns) and define the chart's index basis
+    chart_data <- all_xts$AR_ITA.Close[date_window]
+    
+    # 3. Find the integer index of the current date within the 'chart_data' subset
+    # This is the x-coordinate for abline
+    event_index <- which(index(chart_data) == as.Date(event_date))
+    
+    # --- Check for successful index calculation ---
+    if (length(event_index) == 0) {
+        cat("Warning: Event date", format(event_date), "not found in the data, skipping plot.\n")
+        next
+    }
+    # Create a theme
+    myTheme <- chart_theme()
+
+    # Set the line color
+    myTheme$col$line.col <- "blue"
+    # 4. Start a new plot for the current date
+    ARCAR_plot <- chart_Series(chart_data, theme=myTheme,
+                 name = paste0("Iron Abnormal Returns (Blue) vs. CAR (Red) ", event_name))
+    
+    # 5. Overlay CAR
+    ARCAR_plot <- add_TA(all_xts$CAR_ITA.Close[date_window],
+           on = 1, col = "red", lwd = 2)
+    
+    # 6. Crucial Step: Force the plot to render
+    # This ensures abline works correctly on the initialized graphics device
+    print(ARCAR_plot) # A robust quantmod equivalent of print/plot
+    
+    # 7. Add the vertical line using the calculated index
+    abline(v = event_index, col = "black", lty = 2, lwd = 2)
+}
+
+```
